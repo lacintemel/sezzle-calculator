@@ -93,8 +93,10 @@ h1 {
 .expression {
   font-size: min(5.6cqw, 18px);
   font-weight: 550;
-  opacity: .8;
+  opacity: .9;
   line-height: 1.2;
+  max-height: 2.4em;
+  overflow-y: auto;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -108,7 +110,10 @@ h1 {
   overflow-y: auto;
 }
 
+.expression:not(:empty) { min-height: 1.2em; }
+.screen [tabindex]:focus-visible { outline: 2px solid #125495; }
 output {
+  min-height: 1.1em;
   font-size: min(19cqw, 7.4svh, 64px);
   font-weight: 600;
   line-height: 1.05;
@@ -117,7 +122,11 @@ output {
 }
 
 output.medium { font-size: 12cqw; }
-output.long { font-size: 7.45cqw; }
+output.long {
+  font-size: 7.2cqw;
+  letter-spacing: normal;
+  overflow-y: auto;
+}
 [role="alert"] + output:not(.long) { font-size: min(11cqw, 4svh); }
 
 @media (max-height: 800px) {
@@ -141,7 +150,7 @@ fieldset {
 }
 
 .functions {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   margin-bottom: calc(var(--gap) + 4px);
 }
 
@@ -169,7 +178,7 @@ button {
 }
 
 .functions button {
-  height: calc(var(--key-height) * .76);
+  height: max(44px, calc(var(--key-height) * .76));
   font-size: 23px;
   border-radius: 11px;
 }
@@ -188,7 +197,7 @@ sup { font-size: .65em; }
 }
 .operator, .equals { font-size: 34px; }
 button[data-selected="true"] { background: var(--ink); color: white; }
-button:focus-visible { outline: 3px solid #28659c; outline-offset: 3px; }
+button:focus-visible { outline: 3px solid #125495; outline-offset: 3px; }
 @media (hover: hover) {
   button:hover { filter: brightness(.96); }
 }
@@ -206,6 +215,13 @@ button:active:enabled {
 }
 
 .shortcuts span { gap: 7px; }
+.shortcuts label { display: flex; align-items: center; gap: 4px; min-height: 26px; cursor: pointer; }
+.shortcuts input { accent-color: #125495; }
+.shortcuts input:focus-visible { outline: 3px solid #125495; outline-offset: 2px; }
+@media (max-width: 400px) {
+  .shortcuts { gap: 10px; font-size: 12px; }
+  .shortcuts span { gap: 3px; }
+}
 kbd {
   padding: 2px 7px;
   background: #f4f9fccc;
@@ -216,11 +232,13 @@ kbd {
 }
 
 @media (max-height: 700px), (pointer: coarse) {
-  .shortcuts { display: none; }
-  main { padding-block: 12px 23px; }
+  .shortcuts span { display: none; }
+  .shortcuts { margin-top: 14px; }
+  .shortcuts label { min-height: 32px; }
+  main { padding-block: 10px; }
 }
 @media (max-height: 650px) {
-  :root { --gap: 8px; }
+  :root { --gap: 7px; --key-height: 44px; }
   .calculator { padding-block: 13px 21px; }
   .screen { height: 86px; }
 }

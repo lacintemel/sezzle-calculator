@@ -24,7 +24,7 @@ it.each([
   ['Subtract', 'subtract', 6],
   ['Multiply', 'multiply', 16],
   ['Divide', 'divide', 4],
-  ['Power', 'power', 64],
+  ['xy – Power', 'power', 64],
 ] as const)('sends both operands for %s and displays the response', async (name, operation, result) => {
   const user = userEvent.setup()
   fetchMock.mockResolvedValue(Response.json({ result }))
@@ -66,9 +66,9 @@ it('edits signed decimals, ignores duplicate decimal points and clears', async (
 
 it('limits input and requires a second operand before sending', async () => {
   const user = userEvent.setup()
-  await user.keyboard('1234567890123456')
-  expect(screen.getByRole('alert')).toHaveTextContent('15 digits')
-  expect(display().textContent).toBe('123456789012345')
+  await user.keyboard('1'.repeat(101))
+  expect(screen.getByRole('alert')).toHaveTextContent('100 digits')
+  expect(display().textContent).toBe('1'.repeat(100))
   await user.keyboard('+{Enter}')
   expect(screen.getByRole('alert')).toHaveTextContent('second number')
   expect(fetchMock).not.toHaveBeenCalled()
@@ -78,8 +78,10 @@ it('replaces a pending operator and uses each server result for chaining', async
   const user = userEvent.setup()
   fetchMock.mockResolvedValueOnce(Response.json({ result: 0.3333333333333333 }))
     .mockResolvedValueOnce(Response.json({ result: 1 }))
-  await user.keyboard('1+/3*')
-  await screen.findByText('0.333333333333 ×')
+  await user.keyboard('1+/3=')
+  await screen.findByText('1 ÷ 3 =')
+  await user.keyboard('*')
+  expect(screen.getByText('0.3333333333333333 ×')).toBeVisible()
   await user.keyboard('3=')
   expect(fetchMock).toHaveBeenCalledTimes(2)
   expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
@@ -208,4 +210,125 @@ it('ignores unrelated shortcuts and shows a fallback for a blank server error', 
   fetchMock.mockResolvedValue(Response.json({ error: '  ' }, { status: 503 }))
   await user.keyboard('1+2=')
   expect(screen.getByRole('alert')).toHaveTextContent('Calculation failed. Try again.')
+})
+
+it.each([
+  ['2+3*4', '14'], ['(2+3)*4', '20'], ['10-2*3', '4'], ['8/2*2', '8'],
+  ['10-3-2', '5'], ['2^3^2', '512'], ['-2^2', '-4'], ['(-2)^2', '4'],
+  ['2*(3+(4-1))', '12'],
+])('submits %s as a single unevaluated expression', async (expression, result) => {
+  const user = userEvent.setup()
+  fetchMock.mockResolvedValue(new Response(`{"result":${result}}`))
+  await user.keyboard(expression)
+  expect(fetchMock).not.toHaveBeenCalled()
+  await user.keyboard('=')
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ expression })
+  expect(display().textContent).toBe(result)
+})
+
+it('edits a pending operand with Delete, Backspace and leading zeros', async () => {
+  const user = userEvent.setup()
+  fetchMock.mockResolvedValue(Response.json({ result: -3 }))
+  await user.keyboard('0002+*35{Delete}-001..55{Backspace}=')
+  expect(fetchMock.mock.calls[0][1]?.body).toBe('{"operation":"multiply","a":2,"b":-1.5}')
+  expect(display().textContent).toBe('-3')
+  await user.keyboard('{Backspace}')
+  expect(display().textContent).toBe('0')
+})
+
+it('ignores empty or repeated equals and starts fresh on a new number', async () => {
+  const user = userEvent.setup()
+  fetchMock.mockResolvedValue(Response.json({ result: 4 }))
+  await user.keyboard('==2+2===')
+  expect(display().textContent).toBe('4')
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  await user.keyboard('07')
+  expect(display().textContent).toBe('7')
+})
+
+it.each(['1+2', '1e5', '1.2.3', 'NaN', 'a9', '9'.repeat(101)])(
+  'rejects invalid paste %s without losing the operand', async text => {
+    const user = userEvent.setup()
+    await user.keyboard('4')
+    await user.paste(text)
+    expect(screen.getByRole('alert')).toBeVisible()
+    expect(display().textContent).toBe('4')
+    expect(fetchMock).not.toHaveBeenCalled()
+  },
+)
+
+it('accepts signed decimal paste and reuses a long result without rounding', async () => {
+  const user = userEvent.setup()
+  const value = '9007199254740993.000001'
+  fetchMock.mockResolvedValueOnce(new Response(`{"result":${value}}`))
+    .mockResolvedValueOnce(Response.json({ result: 0 }))
+  await user.paste('  009007199254740993.000001 ')
+  await user.keyboard('+0=')
+  expect(display().textContent).toBe(value)
+  await user.keyboard('+')
+  await user.paste('-' + value)
+  await user.keyboard('=')
+  expect(fetchMock.mock.calls[1][1]?.body).toBe(`{"operation":"add","a":${value},"b":-${value}}`)
+  expect(display().textContent).toBe('0')
+})
+
+it.each(['(1+2=', '1)', '()', '2(', '(2)3', '4+-=', '+', 'r'])(
+  'rejects incomplete or invalid input %s and clears it with AC', async keys => {
+    const user = userEvent.setup()
+    await user.keyboard(keys)
+    expect(screen.getByRole('alert')).toBeVisible()
+    expect(fetchMock).not.toHaveBeenCalled()
+    await user.click(button('AC – All clear'))
+    expect(display().textContent).toBe('0')
+    expect(screen.queryByRole('alert')).toBeNull()
+  },
+)
+
+it('recovers from an invalid exponent without losing the expression', async () => {
+  const user = userEvent.setup()
+  fetchMock.mockResolvedValueOnce(Response.json({ error: 'The result is not a real number.' }, { status: 422 }))
+    .mockResolvedValueOnce(Response.json({ result: 4 }))
+  await user.keyboard('(-2)^.5=')
+  expect(screen.getByRole('alert')).toHaveTextContent('not a real number')
+  await user.keyboard('{Delete}2=')
+  expect(fetchMock.mock.calls[1][1]?.body).toBe('{"expression":"(-2)^2"}')
+  expect(display().textContent).toBe('4')
+})
+
+it('can disable character shortcuts without blocking keypad activation', async () => {
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('checkbox', { name: 'Shortcuts' }))
+  await user.keyboard('5+6=r')
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(display().textContent).toBe('0')
+  await user.click(button('7'))
+  expect(display().textContent).toBe('7')
+})
+
+it('normalizes a pasted fraction and toggles its sign', async () => {
+  const user = userEvent.setup()
+  await user.paste('-.25')
+  expect(display().textContent).toBe('-0.25')
+  await user.keyboard('s')
+  expect(display().textContent).toBe('0.25')
+})
+
+it('treats a completed negative answer as one operand when raising it to a power', async () => {
+  const user = userEvent.setup()
+  fetchMock.mockResolvedValueOnce(Response.json({ result: -2 }))
+    .mockResolvedValueOnce(Response.json({ result: 4 }))
+  await user.keyboard('2-4=')
+  expect(display().textContent).toBe('-2')
+  await user.keyboard('^2=')
+  expect(fetchMock.mock.calls[1][1]?.body).toBe('{"expression":"(-2)^2"}')
+  expect(display().textContent).toBe('4')
+})
+
+it('evaluates a grouped square root through the expression API', async () => {
+  const user = userEvent.setup()
+  fetchMock.mockResolvedValue(Response.json({ result: 3 }))
+  await user.keyboard('(4+5)r')
+  expect(fetchMock.mock.calls[0][1]?.body).toBe('{"expression":"sqrt((4+5))"}')
+  expect(display().textContent).toBe('3')
 })

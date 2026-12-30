@@ -348,3 +348,134 @@ Document this testing prompt in PROMPTS.md as part of the actual AI-assisted dev
 
 Do not simply describe the tests. Implement and execute them. Never claim that a test, build, or deployment succeeded unless it was actually executed and verified.
 ```
+
+## Decimal precision, expressions, CI and accessibility
+
+```text
+Review the existing full-stack calculator application and resolve the following identified shortcomings. Preserve the existing architecture, technology stack, UI design, and working functionality. Do not introduce unrelated features or unnecessary architectural complexity.
+- Replace inappropriate float64 usage with a suitable arbitrary-precision decimal arithmetic solution where necessary.
+- Ensure accurate decimal calculations without floating-point artifacts.
+- Ensure numerical precision is preserved throughout backend calculations, API serialization, and frontend result handling.
+- Define and document rounding and precision policies for division and advanced mathematical operations.
+- Handle large numbers, very small numbers, negative values, and decimal inputs correctly.
+- Add regression tests covering:
+  - 0.1 + 0.2 = 0.3
+  - 0.3 - 0.1 = 0.2
+  - 0.1 * 0.2 = 0.02
+  - Repeating decimal division
+  - Large and small numerical values
+  - Division by zero
+  - Invalid numerical inputs
+- Configure ESLint for the existing React frontend if it is not already configured.
+- Add a dedicated npm run lint script to package.json.
+- Follow the conventions of the existing JavaScript or TypeScript codebase.
+- Resolve existing linting errors and warnings without changing application behavior.
+- Ensure linting can run independently from the build process.
+- Implement a lightweight GitHub Actions workflow.
+- Automatically trigger the workflow on pushes and pull requests.
+- Include the following validation steps:
+  - Frontend dependency installation
+  - Backend dependency installation
+  - Frontend linting
+  - Frontend unit tests
+  - Backend unit tests
+  - Frontend production build
+  - Backend build validation
+- Ensure the workflow fails when any required validation fails.
+- Use dependency caching where appropriate.
+- Do not introduce cloud infrastructure, deployment services, or unnecessary secrets. Only configure automated deployment if an existing deployment target is available.
+- Review and improve the existing responsive design without unnecessarily redesigning the interface.
+- Ensure the calculator works correctly on mobile, tablet, and desktop screen sizes.
+- Verify touch interactions, button sizes, spacing, display readability, and layout overflow.
+- Add automated browser tests using mobile viewport and touch emulation.
+- Cover representative viewport widths, including 320px, 375px, 390px, 768px, and desktop sizes.
+- Prepare a manual testing checklist for real iOS and Android devices.
+- Clearly distinguish emulated mobile tests from actual physical-device testing.
+- Do not claim physical-device testing was performed unless it was actually executed.
+- Review the application against relevant WCAG 2.2 AA accessibility requirements.
+- Use semantic HTML elements and appropriate accessible names.
+- Add ARIA attributes only where necessary.
+- Ensure all calculator operations are accessible through keyboard navigation.
+- Ensure visible focus indicators and logical focus order.
+- Make calculation results and error messages accessible to screen readers through appropriate live regions.
+- Verify sufficient color contrast.
+- Add automated accessibility tests using axe-core or an equivalent tool.
+- Prepare a manual screen reader testing checklist for VoiceOver and NVDA.
+- Do not claim manual screen reader tests were performed unless they were actually executed.
+Review and improve calculator input handling for the following scenarios:
+- Multiple decimal separators within a single number.
+- Consecutive arithmetic operators.
+- Leading zeros.
+- Negative numbers and unary minus.
+- Empty input.
+- Incomplete mathematical expressions.
+- Repeated equals button presses.
+- Backspace and delete behavior.
+- Clear and reset operations.
+- Entering a new number after a calculation.
+- Continuing a calculation using the previous result.
+- Invalid keyboard input.
+- Pasted input containing invalid characters.
+- Extremely long numerical inputs.
+- Recovery after calculation errors.
+- Division by zero.
+- Invalid square root operations, if supported.
+- Invalid exponentiation operations, if supported.
+Define consistent behavior for ambiguous input sequences and document these decisions. Add unit tests for each supported edge case.
+Implement standard mathematical operator precedence instead of evaluating every operation strictly from left to right.
+- Respect standard precedence and associativity rules:
+  - Parentheses
+  - Exponentiation, if supported
+  - Unary operators
+  - Multiplication and division
+  - Addition and subtraction
+- Correctly handle the interaction between exponentiation and unary minus.
+- Support parentheses for grouping expressions.
+- Use a safe expression parser or an appropriate parsing library.
+- Do not use eval(), new Function(), or unsafe dynamic code execution.
+- Keep arithmetic evaluation and authoritative input validation on the backend.
+- Preserve the frontend's responsibility for input handling, API communication, and result presentation.
+- Maintain backward compatibility with existing API endpoints wherever possible.
+Add tests covering at least:
+- 2 + 3 * 4 = 14
+- (2 + 3) * 4 = 20
+- 10 - 2 * 3 = 4
+- 8 / 2 * 2 = 8
+- 10 - 3 - 2 = 5
+- 2 ^ 3 ^ 2 = 512, if exponentiation is supported
+- -2 ^ 2 = -4, if exponentiation is supported
+- (-2) ^ 2 = 4, if exponentiation is supported
+- Nested parentheses
+- Unbalanced parentheses
+- Malformed expressions
+- Division by zero within an expression
+- Inspect the existing test suite before making changes.
+- Preserve all valid existing tests.
+- Add missing frontend and backend unit tests.
+- Add API integration tests for modified functionality.
+- Add targeted end-to-end tests for critical calculator workflows.
+- Cover successful operations, invalid inputs, numerical precision, API failures, accessibility, and responsive behavior.
+- Run all available tests, linting checks, and production builds.
+- Do not remove, skip, or weaken existing tests merely to obtain passing results.
+- Do not fabricate test results or coverage statistics.
+Update the existing README with:
+- Numerical precision and rounding strategy.
+- Mathematical operator precedence rules.
+- Input editing behavior.
+- Frontend linting instructions.
+- Test execution commands.
+- CI workflow explanation.
+- Accessibility testing instructions.
+- Mobile-device testing instructions.
+- Updated API usage examples, if applicable.
+- Known limitations and relevant design trade-offs.
+- Follow the existing project structure and coding conventions.
+- Keep the implementation clean, maintainable, idiomatic, and testable.
+- Avoid overengineering.
+- Introduce new dependencies only when technically justified.
+- Do not duplicate arithmetic business logic between the frontend and backend.
+- Do not unnecessarily redesign the existing UI.
+- Do not introduce authentication, databases, additional microservices, or unrelated features.
+- Preserve all existing working functionality.
+- Implement the changes directly in the existing codebase rather than merely providing recommendations.
+```

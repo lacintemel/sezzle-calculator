@@ -1,7 +1,7 @@
 import type { Binary, Unary } from './api'
 
 export const symbols = { add: '+', subtract: '-', multiply: '*', divide: '/', power: '^' }
-export type EditKey = 'clear' | 'backspace' | 'sign' | '.' | '(' | ')' | `${number}`
+export type EditKey = 'clear' | 'delete' | 'backspace' | 'sign' | '.' | '(' | ')' | `${number}`
 export type Key = Binary | Unary | 'equals' | EditKey
 
 export type Input = {
@@ -13,7 +13,6 @@ export type Input = {
 
 export const initial: Input = { tokens: [], entry: '', completed: '' }
 const digitLimit = 100
-export const missing = 'Enter a second number.'
 
 export function isBinary(key: Key): key is Binary {
   return Object.hasOwn(symbols, key)
@@ -27,7 +26,16 @@ export function pasteNumber(text: string): string {
   const value = text.trim()
   if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value)) throw new Error('Paste one decimal number.')
   if (value.replace(/\D/g, '').length > digitLimit) throw new Error('Enter up to 100 digits.')
-  return value.replace(/^\+/, '').replace(/^(-?)0+(?=\d)/, '$1').replace(/^(-?)\./, '$10.')
+  const unsigned = value.replace(/^[+-]/, '').replace(/^0+(?=\d)/, '')
+  const sign = value.startsWith('-') ? '-' : ''
+  return sign + (unsigned.startsWith('.') ? '0' + unsigned : unsigned)
+}
+
+export function checkLength(input: Input) {
+  if (input.tokens.join('').length + input.entry.length > 3000) {
+    throw new Error('Expression too long. Press AC to reset.')
+  }
+  return input
 }
 
 export function edit(input: Input, key: EditKey | Binary): Input {
@@ -37,13 +45,14 @@ export function edit(input: Input, key: EditKey | Binary): Input {
   const current = completed ? '' : entry
 
   if (key === 'clear') return initial
+  if (key === 'delete') return { ...initial, tokens }
   if (key === 'sign') {
     const signed = entry.startsWith('-') ? entry.slice(1) : '-' + (entry || '0')
     return { tokens, entry: signed, completed: completed ? `±(${entry})` : '' }
   }
   if (key === 'backspace') {
     if (!entry) return input
-    if (group) throw new Error('Use Delete to clear a group.')
+    if (group) return { ...initial, tokens }
     return { tokens, entry: current.slice(0, -1), completed: '' }
   }
   if (key === '(') {

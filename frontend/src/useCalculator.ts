@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { calculate, type Binary, type Unary } from './api'
-import { edit, initial, missing, pasteNumber, pretty, symbols, type Input, type Key } from './input'
+import { checkLength, edit, initial, pasteNumber, pretty, symbols, type Input, type Key } from './input'
 
 const operations = new Map(Object.entries(symbols).map(([key, symbol]) => [symbol, key as Binary]))
 
@@ -32,10 +32,10 @@ export function useCalculator() {
   function paste(text: string) {
     if (busy) return
     try {
-      setInput({ tokens, entry: pasteNumber(text), completed: '' })
+      setInput(checkLength({ tokens, entry: pasteNumber(text), completed: '' }))
       setError('')
     } catch (err) {
-      setError((err as Error).message)
+      setError(err instanceof Error ? err.message : 'Invalid input.')
     }
   }
 
@@ -44,16 +44,13 @@ export function useCalculator() {
     setError('')
     try {
       if (key !== 'equals' && key !== 'sqrt' && key !== 'percent') {
-        const next = edit(input, key)
-        if (next.tokens.join('').length + next.entry.length > 3000) {
-          throw new Error('Expression too long. Press AC to reset.')
-        }
-        setInput(next)
+        setInput(checkLength(edit(input, key)))
         return
       }
 
       if (!entry || entry === '-') {
-        if (tokens.length || key !== 'equals') setError(tokens.length ? missing : 'Enter a number first.')
+        if (tokens.length) setError('Enter a second number.')
+        else if (entry || key !== 'equals') setError('Enter a number first.')
         return
       }
       if (key === 'equals') {
@@ -74,6 +71,7 @@ export function useCalculator() {
 
   return {
     display: entry || (tokens.at(-1)?.endsWith('(') ? '0' : tokens.at(-2)) || '0',
+    isResult: Boolean(completed),
     expression: prefix || completed,
     selected: operations.get(tokens.at(-1) ?? ''),
     busy, error, press, paste,
