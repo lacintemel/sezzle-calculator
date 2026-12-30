@@ -1,0 +1,9 @@
+calculator/internal/api/handler.go:13:			writeJSON	100.0%
+calculator/internal/api/handler.go:19:			fail		100.0%
+calculator/internal/api/handler.go:23:			Handler		96.9%
+calculator/internal/api/request.go:16:			validate	100.0%
+calculator/internal/calculator/calculator.go:26:	Arity		100.0%
+calculator/internal/calculator/calculator.go:37:	finite		100.0%
+calculator/internal/calculator/calculator.go:41:	Calculate	100.0%
+calculator/main.go:11:					main		0.0%
+total:							(statements)	94.7%
