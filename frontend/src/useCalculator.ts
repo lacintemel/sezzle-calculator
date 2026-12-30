@@ -37,6 +37,7 @@ export function useCalculator() {
       setEntry(current.startsWith('-') ? current.slice(1) : '-' + current)
       if (completed) setCompleted(`±(${value})`)
     } else if (key === 'backspace') {
+      if (!entry) return
       const shortened = completed ? '' : entry.slice(0, -1)
       setEntry(!shortened || shortened === '-' ? '0' : shortened)
     } else {

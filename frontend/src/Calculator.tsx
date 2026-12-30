@@ -23,6 +23,7 @@ export default function Calculator() {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey) return
+      if (event.key === 'Enter' && event.target instanceof HTMLButtonElement) return
       const key = /^\d$/.test(event.key) ? event.key as Key : shortcuts[event.key]
       if (!key) return
       event.preventDefault()
@@ -35,7 +36,12 @@ export default function Calculator() {
   function button(key: Key, label: React.ReactNode, name?: string, style = '') {
     return (
       <button key={key} aria-label={name} className={style}
-        data-selected={key === selected} onClick={() => press(key)}>
+        data-selected={key === selected}
+        onClick={event => {
+          // Keep Enter available for equals after pointer input.
+          if (event.detail > 0) event.currentTarget.blur()
+          void press(key)
+        }}>
         {label}
       </button>
     )
