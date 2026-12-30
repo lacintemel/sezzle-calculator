@@ -47,21 +47,21 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 	}
 	var req request
 	if err := json.Unmarshal(body, &req); err != nil {
-		fail(w, http.StatusBadRequest, "Send one JSON object with an operation and finite numeric operands.")
+		fail(w, http.StatusBadRequest, "Send a valid expression or an operation with numeric operands.")
 		return
 	}
 	if err := req.validate(); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	var b float64
-	if req.B != nil {
-		b = *req.B
-	}
-	result, err := calculator.Calculate(req.Operation, *req.A, b)
+	result, err := req.evaluate()
 	if err != nil {
-		fail(w, http.StatusUnprocessableEntity, err.Error())
+		status := http.StatusUnprocessableEntity
+		if errors.Is(err, calculator.ErrSyntax) || errors.Is(err, calculator.ErrNumber) {
+			status = http.StatusBadRequest
+		}
+		fail(w, status, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]float64{"result": result})
+	writeJSON(w, http.StatusOK, map[string]json.Number{"result": json.Number(calculator.Format(result))})
 }

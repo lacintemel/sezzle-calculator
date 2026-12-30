@@ -1,96 +1,70 @@
 import { useState } from 'react'
 import { calculate, type Binary, type Unary } from './api'
+import { edit, initial, missing, pasteNumber, pretty, symbols, type Input, type Key } from './input'
 
-const symbols = { add: '+', subtract: '−', multiply: '×', divide: '÷', power: '^' }
-type Pending = { left: string; operation: Binary }
-type EditKey = 'clear' | 'backspace' | 'sign' | '.' | `${number}`
-export type Key = Binary | Unary | 'equals' | EditKey
+const operations = new Map(Object.entries(symbols).map(([key, symbol]) => [symbol, key as Binary]))
 
-function isBinary(key: Key): key is Binary {
-  return Object.hasOwn(symbols, key)
-}
+function submit({ tokens, entry }: Input, key: Unary | 'equals') {
+  const right = entry.replace(/\.$/, '')
+  if (key !== 'equals') {
+    return right.endsWith(')')
+      ? calculate({ expression: `${key}(${right})` })
+      : calculate({ operation: key, a: right })
+  }
 
-// Keep the full API value for subsequent requests, even when the display rounds.
-function format(value: string) {
-  if (value.length <= 17) return value
-  const rounded = Number(Number(value).toPrecision(12))
-  return Number.isFinite(rounded) ? String(rounded) : Number(value).toExponential(11)
+  // Preserve the original API for single operations. Go parses all other expressions.
+  const [left, operator] = tokens
+  const operation = operations.get(operator)
+  if (tokens.length === 2 && operation && !left.includes('(') && !right.includes('(')
+    && !(operation === 'power' && left.startsWith('-'))) {
+    return calculate({ operation, a: left.replace(/\.$/, ''), b: right })
+  }
+  return calculate({ expression: tokens.join('') + right })
 }
 
 export function useCalculator() {
-  const [entry, setEntry] = useState('0')
-  const [pending, setPending] = useState<Pending | null>(null)
-  const [completed, setCompleted] = useState('')
+  const [input, setInput] = useState(initial)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const { tokens, entry, completed } = input
+  const prefix = pretty(tokens.join(' '))
 
-  const prefix = pending ? `${format(pending.left)} ${symbols[pending.operation]}` : ''
-  const value = format(entry)
-
-  function edit(key: EditKey) {
-    setCompleted('')
-    if (key === 'clear') {
-      setPending(null)
-      setEntry('0')
-    } else if (key === 'sign') {
-      const current = entry || '0'
-      setEntry(current.startsWith('-') ? current.slice(1) : '-' + current)
-      if (completed) setCompleted(`±(${value})`)
-    } else if (key === 'backspace') {
-      if (!entry) return
-      const shortened = completed ? '' : entry.slice(0, -1)
-      setEntry(!shortened || shortened === '-' ? '0' : shortened)
-    } else {
-      const current = completed ? '' : entry
-      if (key === '.') {
-        if (!current.includes('.')) setEntry((current || '0') + '.')
-      } else if (current.replace(/\D/g, '').length >= 15) {
-        setError('Enter up to 15 digits.')
-      } else {
-        setEntry(current.replace(/^(-?)0$/, '$1') + key)
-      }
+  function paste(text: string) {
+    if (busy) return
+    try {
+      setInput({ tokens, entry: pasteNumber(text), completed: '' })
+      setError('')
+    } catch (err) {
+      setError((err as Error).message)
     }
-  }
-
-  function startOperation(left: string, operation: Binary) {
-    setPending({ left, operation })
-    setEntry('')
-    setCompleted('')
   }
 
   async function press(key: Key) {
     if (busy) return
     setError('')
-    if (isBinary(key)) {
-      // Before the second number is entered, another operator replaces the first.
-      if (!pending || !entry) return startOperation(pending?.left ?? entry, key)
-    } else if (key === 'equals') {
-      if (!pending) return
-    } else if (key !== 'sqrt' && key !== 'percent') {
-      return edit(key)
-    }
-    if (!entry) {
-      setError('Enter a second number.')
-      return
-    }
-
-    setBusy(true)
     try {
-      if (key === 'sqrt' || key === 'percent') {
-        const result = await calculate({ operation: key, a: Number(entry) })
-        setEntry(String(result))
-        setCompleted(key === 'sqrt' ? `√(${value}) =` : `${value}% =`)
-      } else if (pending) {
-        const result = await calculate({
-          operation: pending.operation,
-          a: Number(pending.left),
-          b: Number(entry),
-        })
-        if (key !== 'equals') return startOperation(String(result), key)
-        setPending(null)
-        setEntry(String(result))
-        setCompleted(`${prefix} ${value} =`)
+      if (key !== 'equals' && key !== 'sqrt' && key !== 'percent') {
+        const next = edit(input, key)
+        if (next.tokens.join('').length + next.entry.length > 3000) {
+          throw new Error('Expression too long. Press AC to reset.')
+        }
+        setInput(next)
+        return
       }
+
+      if (!entry || entry === '-') {
+        if (tokens.length || key !== 'equals') setError(tokens.length ? missing : 'Enter a number first.')
+        return
+      }
+      if (key === 'equals') {
+        if (tokens.some(token => token.endsWith('('))) throw new Error('Close the open parenthesis.')
+        if (!tokens.length && !entry.endsWith(')')) return
+      }
+
+      setBusy(true)
+      const result = await submit(input, key)
+      const label = key === 'sqrt' ? `√(${entry})` : key === 'percent' ? `${entry}%` : `${prefix} ${entry}`.trim()
+      setInput({ tokens: key === 'equals' ? [] : tokens, entry: result, completed: label + ' =' })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Calculation failed.')
     } finally {
@@ -99,9 +73,9 @@ export function useCalculator() {
   }
 
   return {
-    display: value || format(pending?.left ?? '0'),
+    display: entry || (tokens.at(-1)?.endsWith('(') ? '0' : tokens.at(-2)) || '0',
     expression: prefix || completed,
-    selected: pending?.operation,
-    busy, error, press,
+    selected: operations.get(tokens.at(-1) ?? ''),
+    busy, error, press, paste,
   }
 }
