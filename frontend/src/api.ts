@@ -20,9 +20,10 @@ export async function calculate(input: Calculation): Promise<number> {
 
   const data = await response.json().catch(() => null)
   if (!response.ok) {
-    throw new Error(typeof data?.error === 'string' ? data.error : 'Calculation failed. Try again.')
+    const message = typeof data?.error === 'string' ? data.error.trim() : ''
+    throw new Error(message || 'Calculation failed. Try again.')
   }
-  if (!Number.isFinite(data?.result)) {
+  if (!Number.isFinite(data?.result) || 'error' in data) {
     throw new Error('Invalid response from the calculator.')
   }
   return data.result

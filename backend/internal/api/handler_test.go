@@ -2,12 +2,15 @@ package api
 
 import (
 	"encoding/json"
+	"io"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestHandler(t *testing.T) {
+	const valid = `{"operation":"sqrt","a":9}`
 	tests := []struct {
 		name, body string
 		status     int
@@ -20,6 +23,14 @@ func TestHandler(t *testing.T) {
 		{"power", `{"operation":"power","a":2,"b":3}`, 200, `{"result":8}`},
 		{"sqrt", `{"operation":"sqrt","a":9}`, 200, `{"result":3}`},
 		{"percent", `{"operation":"percent","a":25}`, 200, `{"result":0.25}`},
+		{"at size limit", valid + strings.Repeat(" ", 4096-len(valid)), 200, `{"result":3}`},
+		{"null optional operand", `{"operation":"sqrt","a":0,"b":null}`, 200, `{"result":0}`},
+		{"decimal percent", `{"operation":"percent","a":-12.5}`, 200, `{"result":-0.125}`},
+		{"zero exponent", `{"operation":"power","a":0,"b":0}`, 200, `{"result":1}`},
+		{"underflow", `{"operation":"multiply","a":1e-300,"b":1e-100}`, 200, `{"result":0}`},
+		{"zero over zero", `{"operation":"divide","a":0,"b":0}`, 422, "Cannot divide by zero."},
+		{"non-real power", `{"operation":"power","a":-1,"b":0.5}`, 422, "The result is not a real number."},
+		{"negative exponent of zero", `{"operation":"power","a":0,"b":-1}`, 422, "Zero cannot have a negative exponent."},
 		{"divide by zero", `{"operation":"divide","a":2,"b":0}`, 422, "Cannot divide by zero."},
 		{"negative root", `{"operation":"sqrt","a":-1}`, 422, "Cannot take the square root of a negative number."},
 		{"overflow", `{"operation":"power","a":10,"b":400}`, 422, "The result is too large."},
@@ -29,6 +40,15 @@ func TestHandler(t *testing.T) {
 		{"invalid JSON", `{"operation":"sqrt","a":NaN}`, 400, ""},
 		{"string", `{"operation":"sqrt","a":"4"}`, 400, ""},
 		{"out of range", `{"operation":"sqrt","a":1e900}`, 400, ""},
+		{"array body", `[]`, 400, ""},
+		{"truncated", `{"operation":"sqrt","a":`, 400, ""},
+		{"object operand", `{"operation":"sqrt","a":{}}`, 400, ""},
+		{"boolean operand", `{"operation":"add","a":1,"b":false}`, 400, ""},
+		{"numeric operation", `{"operation":1,"a":1}`, 400, ""},
+		{"null body", `null`, 400, "Provide an operation."},
+		{"null operation", `{"operation":null,"a":1}`, 400, "Provide an operation."},
+		{"null a", `{"operation":"sqrt","a":null}`, 400, "Provide a number for a."},
+		{"wrong case", `{"operation":"ADD","a":1,"b":2}`, 400, "Unknown operation."},
 		{"missing operation", `{"a":4}`, 400, "Provide an operation."},
 		{"unknown operation", `{"operation":"sin","a":5}`, 400, "Unknown operation."},
 		{"missing a", `{"operation":"sqrt"}`, 400, "Provide a number for a."},
@@ -42,40 +62,63 @@ func TestHandler(t *testing.T) {
 			r.Header.Set("Content-Type", "application/json; charset=utf-8")
 			w := httptest.NewRecorder()
 			Handler(w, r)
-			if w.Code != tc.status || w.Header().Get("Content-Type") != "application/json" {
-				t.Fatalf("got %d %v %s", w.Code, w.Header(), w.Body)
-			}
-			if tc.status == 200 {
-				if got := strings.TrimSpace(w.Body.String()); got != tc.expected {
-					t.Errorf("got %s, want %s", got, tc.expected)
-				}
-				return
-			}
-			var response struct{ Error string }
-			if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Error == "" || (tc.expected != "" && response.Error != tc.expected) {
-				t.Errorf("unexpected error response: %s", w.Body)
-			}
+			checkResponse(t, w, tc.status, tc.expected)
 		})
+	}
+}
+
+func checkResponse(t *testing.T, w *httptest.ResponseRecorder, status int, expected string) {
+	t.Helper()
+	if w.Code != status || w.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("got %d %v %s, want %d JSON", w.Code, w.Header(), w.Body, status)
+	}
+	if status == 200 {
+		if got := strings.TrimSpace(w.Body.String()); got != expected {
+			t.Errorf("got %s, want %s", got, expected)
+		}
+		return
+	}
+	var response map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || len(response) != 1 {
+		t.Fatalf("expected a single JSON error field, got %s", w.Body)
+	}
+	if message := response["error"]; strings.TrimSpace(message) == "" || (expected != "" && message != expected) {
+		t.Errorf("unexpected error response: %s", w.Body)
 	}
 }
 
 func TestRouting(t *testing.T) {
 	for _, tc := range []struct {
-		method, path string
-		status       int
+		method, path, contentType string
+		status                    int
 	}{
-		{"GET", "/api/calculate", 405},
-		{"POST", "/api/unknown", 404},
-		{"POST", "/api/calculate", 415},
+		{"GET", "/api/calculate", "", 405},
+		{"PUT", "/api/calculate", "application/json", 405},
+		{"DELETE", "/api/calculate", "", 405},
+		{"OPTIONS", "/api/calculate", "", 405},
+		{"POST", "/api/unknown", "", 404},
+		{"POST", "/api/calculate", "", 415},
+		{"POST", "/api/calculate", "text/plain", 415},
 	} {
-		r := httptest.NewRequest(tc.method, tc.path, nil)
-		w := httptest.NewRecorder()
-		Handler(w, r)
-		if w.Code != tc.status || !json.Valid(w.Body.Bytes()) {
-			t.Errorf("%s %s: got %d %s", tc.method, tc.path, w.Code, w.Body)
-		}
-		if tc.status == 405 && w.Header().Get("Allow") != "POST" {
-			t.Error("expected Allow: POST")
-		}
+		t.Run(tc.method+" "+tc.path+" "+tc.contentType, func(t *testing.T) {
+			r := httptest.NewRequest(tc.method, tc.path, nil)
+			if tc.contentType != "" {
+				r.Header.Set("Content-Type", tc.contentType)
+			}
+			w := httptest.NewRecorder()
+			Handler(w, r)
+			checkResponse(t, w, tc.status, "")
+			if tc.status == 405 && w.Header().Get("Allow") != "POST" {
+				t.Error("expected Allow: POST")
+			}
+		})
 	}
+}
+
+func TestInterruptedRequest(t *testing.T) {
+	r := httptest.NewRequest("POST", "/api/calculate", iotest.ErrReader(io.ErrUnexpectedEOF))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	Handler(w, r)
+	checkResponse(t, w, 400, "Cannot read request.")
 }

@@ -135,3 +135,77 @@ it('starts a new decimal after a signed scientific result', async () => {
   await user.keyboard('s.5')
   expect(display().textContent).toBe('0.5')
 })
+
+it('supports Tab navigation and native button activation with Enter', async () => {
+  const user = userEvent.setup()
+  await user.keyboard('9')
+  await user.tab()
+  expect(button('Square root')).toHaveFocus()
+  fetchMock.mockResolvedValue(Response.json({ result: 3 }))
+  await user.keyboard('{Enter}')
+  expect(display().textContent).toBe('3')
+})
+
+it('keeps Enter as the equals shortcut after pointer input', async () => {
+  const user = userEvent.setup()
+  fetchMock.mockResolvedValue(Response.json({ result: 6 }))
+  for (const key of ['2', 'Add', '4']) await user.click(button(key))
+  await user.keyboard('{Enter}')
+  expect(display().textContent).toBe('6')
+})
+
+it('keeps a missing operand empty on Backspace and accepts an explicit zero', async () => {
+  const user = userEvent.setup()
+  await user.keyboard('4*{Backspace}=')
+  expect(screen.getByRole('alert')).toHaveTextContent('Enter a second number.')
+  expect(fetchMock).not.toHaveBeenCalled()
+  fetchMock.mockResolvedValue(Response.json({ result: 0 }))
+  await user.keyboard('0=')
+  expect(display().textContent).toBe('0')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('requires an entry for square root and lets the user correct a negative operand', async () => {
+  const user = userEvent.setup()
+  await user.keyboard('2+r')
+  expect(screen.getByRole('alert')).toHaveTextContent('Enter a second number.')
+  expect(fetchMock).not.toHaveBeenCalled()
+  fetchMock.mockResolvedValueOnce(Response.json({
+    error: 'Cannot take the square root of a negative number.',
+  }, { status: 422 }))
+    .mockResolvedValueOnce(Response.json({ result: 3 }))
+    .mockResolvedValueOnce(Response.json({ result: 5 }))
+  await user.keyboard('s9r')
+  expect(screen.getByRole('alert')).toHaveTextContent('square root of a negative number')
+  expect(display().textContent).toBe('-9')
+  await user.keyboard('sr')
+  expect(display().textContent).toBe('3')
+  await user.keyboard('=')
+  expect(display().textContent).toBe('5')
+})
+
+it('shows a busy indicator and displays the actual API value after a retry', async () => {
+  const user = userEvent.setup()
+  fetchMock.mockRejectedValueOnce(new TypeError('offline'))
+  await user.keyboard('0+1=')
+  expect(screen.getByRole('alert')).toHaveTextContent('Cannot reach')
+  let resolve!: (response: Response) => void
+  fetchMock.mockReturnValue(new Promise<Response>(done => { resolve = done }))
+  await user.keyboard('=')
+  expect(screen.getByText('Calculating…')).toBeVisible()
+  expect(button('Add')).toBeDisabled()
+  resolve(Response.json({ result: 42 }))
+  await screen.findByText('0 + 1 =')
+  expect(display().textContent).toBe('42')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('ignores unrelated shortcuts and shows a fallback for a blank server error', async () => {
+  const user = userEvent.setup()
+  await user.keyboard('xyz{Control>}s{/Control}=')
+  expect(display().textContent).toBe('0')
+  expect(fetchMock).not.toHaveBeenCalled()
+  fetchMock.mockResolvedValue(Response.json({ error: '  ' }, { status: 503 }))
+  await user.keyboard('1+2=')
+  expect(screen.getByRole('alert')).toHaveTextContent('Calculation failed. Try again.')
+})
