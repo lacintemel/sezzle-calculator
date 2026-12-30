@@ -94,9 +94,9 @@ h1 {
   font-size: min(5.6cqw, 18px);
   font-weight: 550;
   opacity: .8;
-  white-space: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+  line-height: 1.2;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 [role="alert"] {
@@ -104,6 +104,8 @@ h1 {
   line-height: 1.15;
   font-weight: 700;
   color: #812e1d;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
 }
 
 output {
@@ -116,7 +118,14 @@ output {
 
 output.medium { font-size: 12cqw; }
 output.long { font-size: 7.45cqw; }
-[role="alert"] + output:not(.long) { font-size: min(11cqw, 5.5svh); }
+[role="alert"] + output:not(.long) { font-size: min(11cqw, 4svh); }
+
+@media (max-height: 800px) {
+  .screen { padding-block: 8px 6px; }
+  .expression { font-size: min(5.6cqw, 14px); }
+  [role="alert"] { font-size: 13px; }
+  output:not(.medium, .long) { font-size: min(19cqw, 6svh); }
+}
 
 fieldset {
   padding: 0;
